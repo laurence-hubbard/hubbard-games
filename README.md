@@ -50,6 +50,16 @@ two-player. After a match, press R or click to return both players to the lobby.
 | P / Esc | Pause |
 | R | Restart after win / loss |
 
+**Phones and tablets** get on-screen twin-stick controls automatically (play in landscape):
+
+| Touch | Action |
+| --- | --- |
+| Left thumb, anywhere on the left half | Move (push further to go faster) |
+| Right thumb, anywhere on the right half | Aim and fire (with a little aim assist) |
+| MISSILE button | Homing missiles |
+| MODE ⇄ button | Transform walker ⇄ hover |
+| II button | Pause (solo only) |
+
 ### Tech
 
 - [Three.js](https://threejs.org/) r160 (vendored in `iron-precinct/vendor/`, MIT licence)
@@ -75,9 +85,10 @@ two-player. After a match, press R or click to return both players to the lobby.
 | `src/modes.js` | Solo / co-op / versus rules: spawning, respawns, win & loss |
 | `src/sync.js` | Host → guest snapshots and replayed events |
 | `src/net.js` | Browser WebSocket client |
+| `src/touch.js` | On-screen thumbsticks and buttons for phones |
 
 Dev helpers: `?autostart` skips the title screen, `?level=N` picks a level,
-`?mode=coop|versus` runs a two-player game on one page, and `window.game` /
+`?mode=coop|versus` runs a two-player game on one page, `?touch` forces the phone controls, and `window.game` /
 `game.step(dt)` are exposed for debugging and automated tests.
 
 ### Tests

@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>Iron Precinct</title>
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
@@ -36,7 +38,17 @@
     <div id="toast"></div>
     <div id="vignette"></div>
     <div id="stall" class="hidden">WAITING FOR PLAYER 1…</div>
+    <div id="touch">
+      <div id="touch-left" class="touch-zone"><span class="zone-hint">MOVE</span>
+        <div id="touch-left-base" class="stick-base"><div class="stick-knob"></div></div></div>
+      <div id="touch-right" class="touch-zone"><span class="zone-hint">AIM + FIRE</span>
+        <div id="touch-right-base" class="stick-base"><div class="stick-knob"></div></div></div>
+      <button id="touch-missile" class="touch-btn">MISSILE</button>
+      <button id="touch-transform" class="touch-btn">MODE ⇄</button>
+      <button id="touch-pause" class="touch-btn small">II</button>
+    </div>
   </div>
+  <div id="rotate">TURN YOUR PHONE SIDEWAYS</div>
 
   <div id="crosshair" class="hidden"></div>
 
@@ -45,12 +57,16 @@
       <h1 id="screen-title">IRON PRECINCT</h1>
       <p id="screen-sub">Neo Harbor, 2097. Rogue signal jammers have cut the district off.<br/>Deploy the Warden mech. Take them down.</p>
       <div id="controls">
-        <div><b>WASD</b> move</div>
-        <div><b>Mouse</b> aim</div>
-        <div><b>Left click</b> pulse cannons</div>
-        <div><b>Right click</b> homing missiles</div>
-        <div><b>Space / Q</b> transform walker ⇄ hover</div>
-        <div><b>P / Esc</b> pause</div>
+        <div class="kb"><b>WASD</b> move</div>
+        <div class="kb"><b>Mouse</b> aim</div>
+        <div class="kb"><b>Left click</b> pulse cannons</div>
+        <div class="kb"><b>Right click</b> homing missiles</div>
+        <div class="kb"><b>Space / Q</b> transform walker ⇄ hover</div>
+        <div class="kb"><b>P / Esc</b> pause</div>
+        <div class="tc"><b>Left thumb</b> move</div>
+        <div class="tc"><b>Right thumb</b> aim + fire</div>
+        <div class="tc"><b>MISSILE</b> homing missiles</div>
+        <div class="tc"><b>MODE ⇄</b> walker ⇄ hover</div>
       </div>
       <div id="menu" class="hidden">
         <button id="btn-solo" class="big">SOLO</button>

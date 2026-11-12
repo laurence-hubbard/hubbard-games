@@ -1,0 +1,92 @@
+<!doctype html>
+<html><body style="margin:0">
+<script type="module">
+import { check, openGame, sim, run } from './harness.js';
+
+// Synthetic touch: pointer events with pointerType 'touch' (what phones send).
+function touch(win, el, type, x, y, id) {
+  el.dispatchEvent(new win.PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1,
+    clientX: x, clientY: y, bubbles: true, cancelable: true }));
+}
+
+run(async () => {
+  const f = await openGame('autostart&touch');
+  const w = f.contentWindow, doc = w.document, g = w.game;
+  const p = g.player;
+  p.hp = p.maxHp = 100000;
+  const left = doc.getElementById('touch-left'), right = doc.getElementById('touch-right');
+  const visible = (el) => el && w.getComputedStyle(el).display !== 'none';
+
+  check('touch_overlay_visible', visible(doc.getElementById('touch')) && visible(left) && visible(right));
+  check('touch_hides_crosshair', !visible(doc.getElementById('crosshair')));
+
+  // Left stick up = move north (-z), at full speed.
+  const jam = g.enemies.list.find((e) => e.type === 'jammer');
+  p.pos.set(jam.pos.x, 0, jam.pos.z + 30);
+  let z0 = p.pos.z;
+  touch(w, left, 'pointerdown', 200, 600, 1);
+  touch(w, left, 'pointermove', 200, 480, 1);
+  sim(g, 0.5);
+  const fullMove = z0 - p.pos.z;
+  touch(w, left, 'pointerup', 200, 480, 1);
+  sim(g, 0.5);
+  check('touch_move_stick', fullMove > 2, `moved ${fullMove.toFixed(2)}`);
+
+  // A small push moves slower than a full one (analog).
+  z0 = p.pos.z;
+  touch(w, left, 'pointerdown', 200, 600, 1);
+  touch(w, left, 'pointermove', 200, 575, 1);
+  sim(g, 0.5);
+  touch(w, left, 'pointerup', 200, 575, 1);
+  const smallMove = z0 - p.pos.z;
+  check('touch_move_analog', smallMove > 0.2 && smallMove < fullMove * 0.7, `small ${smallMove.toFixed(2)} full ${fullMove.toFixed(2)}`);
+  sim(g, 0.5);
+
+  // Right stick: pushing it aims and fires; slightly off-target still hits thanks to aim assist.
+  p.pos.set(jam.pos.x, 0, jam.pos.z + 12);
+  p.vel.set(0, 0, 0);
+  const hp0 = jam.hp;
+  touch(w, right, 'pointerdown', 1000, 600, 2);
+  touch(w, right, 'pointermove', 1012, 520, 2);
+  sim(g, 2);
+  check('touch_aim_and_fire', jam.hp < hp0, `jammer hp ${hp0} -> ${jam.hp}`);
+  touch(w, right, 'pointerup', 1012, 520, 2);
+  sim(g, 0.2);
+  const hp1 = jam.hp;
+  sim(g, 1);
+  check('touch_release_stops_fire', jam.hp === hp1, `jammer hp ${hp1} -> ${jam.hp}`);
+
+  // Both sticks at once (two thumbs).
+  z0 = p.pos.z;
+  touch(w, left, 'pointerdown', 200, 600, 3);
+  touch(w, right, 'pointerdown', 1000, 600, 4);
+  touch(w, left, 'pointermove', 200, 700, 3);
+  touch(w, right, 'pointermove', 1000, 520, 4);
+  sim(g, 0.5);
+  const lin = g.lastLocalInput;
+  check('touch_two_thumbs', p.pos.z > z0 + 1 && lin.fire, `dz ${(p.pos.z - z0).toFixed(2)} fire ${lin.fire}`);
+  touch(w, left, 'pointerup', 200, 700, 3);
+  touch(w, right, 'pointerup', 1000, 520, 4);
+
+  // Missile button.
+  const m0 = p.missiles;
+  const mBtn = doc.getElementById('touch-missile');
+  touch(w, mBtn, 'pointerdown', 0, 0, 5);
+  sim(g, 0.5);
+  touch(w, mBtn, 'pointerup', 0, 0, 5);
+  check('touch_missile_button', p.missiles < m0, `missiles ${m0} -> ${p.missiles}`);
+
+  // Transform button.
+  const tBtn = doc.getElementById('touch-transform');
+  const mode0 = p.mode;
+  touch(w, tBtn, 'pointerdown', 0, 0, 6);
+  touch(w, tBtn, 'pointerup', 0, 0, 6);
+  sim(g, 0.8);
+  check('touch_transform_button', p.mode !== mode0, `mode ${mode0} -> ${p.mode}`);
+
+  // Pause button (solo).
+  touch(w, doc.getElementById('touch-pause'), 'pointerdown', 0, 0, 7);
+  check('touch_pause_button', g.state === 'paused', `state ${g.state}`);
+});
+</script>
+</body></html>

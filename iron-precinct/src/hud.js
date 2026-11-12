@@ -79,7 +79,8 @@ export class HUD {
   showScreen(title, sub, cta, showControls = false) {
     this.el.title.textContent = title;
     this.el.sub.innerHTML = sub;
-    this.el.cta.textContent = cta;
+    // Phones have no R key or mouse: "PRESS R OR CLICK TO ..." / "CLICK OR PRESS P TO ..." become "TAP TO ...".
+    this.el.cta.textContent = this.game.input.touch?.enabled ? cta.replace(/PRESS \S+ OR CLICK|CLICK OR PRESS \S+|CLICK/, 'TAP') : cta;
     this.el.controls.classList.toggle('hidden', !showControls);
     this.el.cta.classList.remove('hidden');
     this.el.menu.classList.add('hidden');

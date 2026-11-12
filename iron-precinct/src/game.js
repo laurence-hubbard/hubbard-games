@@ -36,10 +36,34 @@ export function readLocalInput(game) {
   if (inp.down('KeyA') || inp.down('ArrowLeft')) mx -= 1;
   if (inp.down('KeyD') || inp.down('ArrowRight')) mx += 1;
   if (inp.pressed('Space') || inp.pressed('KeyQ')) game.localTseq++;
-  return {
-    mx, mz, ax: game.aimPoint.x, az: game.aimPoint.z,
-    fire: inp.mouse.left, missile: inp.mouse.right, tseq: game.localTseq,
-  };
+  let fire = inp.mouse.left, missile = inp.mouse.right;
+  const t = inp.touch;
+  if (t?.enabled) {
+    if (t.move.x || t.move.y) { mx = t.move.x; mz = t.move.y; } // the camera looks straight north, so screen axes = world x/z
+    fire ||= t.aim.active;
+    missile ||= t.missile;
+  }
+  return (game.lastLocalInput = { mx, mz, ax: game.aimPoint.x, az: game.aimPoint.z, fire, missile, tseq: game.localTseq });
+}
+
+const TOUCH_AIM_RANGE = 16;
+const ASSIST_RANGE = 40;
+const ASSIST_CONE = 0.3; // radians either side of the stick direction
+
+/** Touch aim assist: the best target near the stick direction, or null. */
+function aimAssistTarget(game, from, dir) {
+  const cands = game.enemies.list.filter((e) => e.alive && e.type !== 'crate').map((e) => e.pos);
+  if (game.mode.friendlyFire) for (const q of game.players) if (q !== game.player && !q.dead) cands.push(q.pos);
+  let best = null, bestScore = Infinity;
+  for (const c of cands) {
+    const dx = c.x - from.x, dz = c.z - from.z, d = Math.hypot(dx, dz);
+    if (d < 1 || d > ASSIST_RANGE) continue;
+    const off = Math.acos(Math.max(-1, Math.min(1, (dx * dir.x + dz * dir.z) / d)));
+    if (off > ASSIST_CONE) continue;
+    const score = off + d * 0.004;
+    if (score < bestScore) { bestScore = score; best = c; }
+  }
+  return best;
 }
 
 /**
@@ -70,6 +94,7 @@ export function createGame(opts) {
   const raycaster = new THREE.Raycaster();
   const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -3);
   const camTarget = new THREE.Vector3();
+  const touchAimDir = new THREE.Vector3(0, 0, -1);
   let camZoom = 1;
 
   const game = {
@@ -213,6 +238,17 @@ export function createGame(opts) {
     },
 
     updateAim() {
+      const t = this.input.touch;
+      if (t?.enabled) {
+        // Aim stick direction, else the way we're moving, else wherever we last aimed.
+        const p = this.player.pos;
+        if (t.aim.active) touchAimDir.set(t.aim.x, 0, t.aim.y).normalize();
+        else if (t.move.x || t.move.y) touchAimDir.set(t.move.x, 0, t.move.y).normalize();
+        const target = t.aim.active ? aimAssistTarget(this, p, touchAimDir) : null;
+        if (target) this.aimPoint.set(target.x, 3, target.z);
+        else this.aimPoint.set(p.x + touchAimDir.x * TOUCH_AIM_RANGE, 3, p.z + touchAimDir.z * TOUCH_AIM_RANGE);
+        return;
+      }
       raycaster.setFromCamera(this.input.ndc, camera);
       raycaster.ray.intersectPlane(aimPlane, this.aimPoint);
     },

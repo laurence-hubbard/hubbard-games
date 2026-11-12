@@ -53,3 +53,55 @@ button.selected { background: rgba(43, 217, 255, 0.3); border-color: #8ff7ff; co
 #lobby-hint { color: #7fb6d9; font-size: 13px; }
 #stall { position: absolute; top: 45%; width: 100%; text-align: center; font-size: 26px; letter-spacing: 5px; color: #ffd24a;
   text-shadow: 0 0 12px #000; animation: pulse 1.2s infinite; }
+
+/* Touch controls (phones / tablets) */
+#touch, #rotate { display: none; }
+body.touch #touch { display: block; }
+body.touch #crosshair { display: none !important; }
+body.touch #controls .kb, body:not(.touch) #controls .tc { display: none; }
+body.touch, body.touch #game { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; }
+.touch-zone { position: absolute; top: 0; bottom: 0; width: 50%; pointer-events: auto; touch-action: none; }
+#touch-left { left: 0; }
+#touch-right { right: 0; }
+.zone-hint { position: absolute; bottom: 18px; width: 100%; text-align: center; font-size: 11px; letter-spacing: 3px; color: rgba(143, 247, 255, 0.35); }
+.stick-base { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+  border: 2px solid rgba(143, 247, 255, 0.45); background: rgba(8, 14, 28, 0.25); display: none; }
+.stick-base.on { display: block; }
+.stick-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+  background: rgba(143, 247, 255, 0.45); box-shadow: 0 0 12px #2bd9ff; }
+.touch-btn { position: absolute; pointer-events: auto; touch-action: none; width: 84px; height: 84px; margin: 0; padding: 0; border-radius: 50%;
+  font-size: 12px; letter-spacing: 1px; background: rgba(8, 14, 28, 0.55); border: 2px solid rgba(95, 243, 255, 0.55); }
+.touch-btn.down { background: rgba(43, 217, 255, 0.45); color: #fff; }
+#touch-missile { right: calc(18px + env(safe-area-inset-right)); bottom: 42%; border-color: rgba(255, 210, 74, 0.7); color: #ffd24a; }
+#touch-transform { right: calc(112px + env(safe-area-inset-right)); bottom: 54%; }
+#touch-pause.touch-btn.small { width: 48px; height: 48px; font-size: 14px; left: 50%; margin-left: -24px; top: auto; bottom: 14px; }
+
+/* Small screens: shrink the HUD so the battlefield stays visible */
+@media (max-width: 950px), (max-height: 500px) {
+  .panel { padding: 6px 9px; }
+  #topleft { top: 8px; left: calc(8px + env(safe-area-inset-left)); width: 160px; }
+  .label { font-size: 9px; letter-spacing: 1px; }
+  .stat { font-size: 10px; margin-top: 3px; }
+  .bar { height: 8px; }
+  #minimap { top: 8px; right: calc(8px + env(safe-area-inset-right)); width: 96px; height: 96px; }
+  #topright { top: 8px; right: calc(112px + env(safe-area-inset-right)); min-width: 70px; }
+  #score { font-size: 15px; }
+  #topcenter { top: 8px; width: 34%; }
+  #objective { font-size: 10px; padding: 4px 8px; }
+  #banner { font-size: 20px; letter-spacing: 3px; }
+  #stall { font-size: 16px; }
+  #screen { overflow-y: auto; align-items: safe center; }
+  .screen-inner { padding: 12px; }
+  #screen-title { font-size: 34px; letter-spacing: 5px; }
+  #screen-sub { font-size: 13px; line-height: 1.4; }
+  #controls { margin: 12px auto; font-size: 12px; }
+  #screen-cta { margin-top: 12px; font-size: 15px; }
+  #menu, #lobby { margin-top: 10px; }
+  button.big { font-size: 17px; padding: 12px 26px; }
+}
+
+/* Twin-stick needs landscape */
+@media (orientation: portrait) {
+  body.touch #rotate { display: flex; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center;
+    padding: 30px; background: rgba(2, 4, 10, 0.92); color: #ffd24a; font-size: 20px; letter-spacing: 4px; z-index: 10; }
+}

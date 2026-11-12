@@ -4,12 +4,13 @@ import { Sfx } from './audio.js';
 import { LEVELS } from './levels.js';
 import { createGame } from './game.js';
 import { Net } from './net.js';
+import { setupTouch, isTouchDevice } from './touch.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouchDevice() ? 1.5 : 2)); // phones: fewer pixels, smoother frames
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -17,6 +18,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 
 const input = new Input();
+setupTouch(input, {
+  onTransform: () => { if (game.state === 'playing') game.localTseq++; },
+  onPause: () => togglePause(),
+});
 const audio = new Sfx();
 const levelIndex = Math.min(Number(params.get('level') || 0), LEVELS.length - 1);
 const def = LEVELS[levelIndex];
@@ -99,7 +104,16 @@ function showLobby(msg) {
   renderLobby();
 }
 
+/** Phones: go fullscreen and sideways where the browser allows it (Android; iOS ignores this). */
+function goFullscreen() {
+  if (!input.touch.enabled || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.()
+    .then(() => screen.orientation?.lock?.('landscape'))
+    .catch(() => {});
+}
+
 function startGame() {
+  $('touch-pause').classList.toggle('hidden', game.role !== 'solo');
   game.state = 'playing';
   game.hud.hideScreen();
   game.hud.setPlaying(true);
@@ -157,12 +171,14 @@ async function joinTwoPlayer() {
 $('btn-solo').addEventListener('click', (e) => {
   e.stopPropagation();
   audio.init();
+  goFullscreen();
   app.state = 'solo';
   startGame();
 });
 $('btn-2p').addEventListener('click', (e) => {
   e.stopPropagation();
   audio.init();
+  goFullscreen();
   joinTwoPlayer();
 });
 for (const m of ['coop', 'versus']) {

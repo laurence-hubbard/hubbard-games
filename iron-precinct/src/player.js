@@ -139,7 +139,7 @@ export class Player {
     const st = this.stats;
     let mx = inp.mx || 0, mz = inp.mz || 0;
     const len = Math.hypot(mx, mz);
-    if (len > 0) { mx /= len; mz /= len; }
+    if (len > 1) { mx /= len; mz /= len; } // keyboard diagonals; a thumbstick can push less than 1
     const speed = st.speed * (this.transformT > 0 ? 0.4 : 1);
     const k = 1 - Math.exp(-st.accel * dt);
     this.vel.x += (mx * speed - this.vel.x) * k;
