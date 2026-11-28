@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Draws the app icon with the game's own strawberry. Regenerate the PNGs with:
+     chrome-headless-shell --window-size=N,N --screenshot=icon-N.png "http://.../icons/icon.html"  (N = 180, 192, 512) -->
+<html><body style="margin:0;overflow:hidden;background:#100620">
+<canvas id="c"></canvas>
+<script type="module">
+import { FRUITS, drawFace } from '../src/fruits.js';
+const c = document.getElementById('c'), S = innerWidth;
+c.width = c.height = S;
+const ctx = c.getContext('2d');
+const bg = ctx.createRadialGradient(S / 2, S * 0.1, 0, S / 2, S / 2, S * 0.8);
+bg.addColorStop(0, '#ff4fa0');
+bg.addColorStop(1, '#2a0a50');
+ctx.fillStyle = bg;
+ctx.fillRect(0, 0, S, S);
+ctx.translate(S / 2, S * 0.54);
+ctx.scale(S * 0.36, S * 0.36);
+FRUITS.strawberry.draw(ctx);
+ctx.translate(...FRUITS.strawberry.face);
+drawFace(ctx, { mood: 'happy' });
+</script>
+</body></html>

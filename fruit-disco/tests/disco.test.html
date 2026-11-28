@@ -1,0 +1,94 @@
+<!doctype html>
+<html><body style="margin:0">
+<script type="module">
+const log = (...a) => console.log('TEST', ...a);
+let failures = 0;
+const check = (name, cond, detail = '') => { if (cond) log('PASS', name); else { failures++; log('FAIL', name, detail); } };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function open(w, h) {
+  const f = document.createElement('iframe');
+  f.style.cssText = `width:${w}px;height:${h}px;border:0`;
+  f.src = '../index.html';
+  document.body.appendChild(f);
+  await new Promise((r) => (f.onload = r));
+  for (let i = 0; i < 200 && !f.contentWindow.disco; i++) await wait(20);
+  return f;
+}
+const sim = (d, sec) => { for (let i = 0; i < Math.round(sec * 60); i++) { d.step(1 / 60); d.render(); } };
+const touch = (w, x, y, type = 'pointerdown', id = 1) =>
+  w.document.getElementById('stage').dispatchEvent(new w.PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+
+try {
+  const f = await open(844, 390); // iPhone, sideways
+  const w = f.contentWindow, d = w.disco;
+
+  check('waits_for_first_tap', !d.started);
+  touch(w, 400, 200);
+  touch(w, 400, 200, 'pointerup');
+  sim(d, 1.5);
+  check('first_tap_starts', d.started, `started ${d.started}`);
+  const n0 = d.fruits.length;
+  check('starts_with_dancers', n0 >= 3 && n0 <= 4, `count ${n0}`);
+
+  // Tapping a fruit makes it jump and celebrate, without adding more fruit.
+  const fr = d.fruits[1];
+  const p0 = d.particles.length;
+  touch(w, fr.x, fr.y);
+  sim(d, 0.1);
+  check('tap_fruit_jumps', fr.jumpT > 0 && fr.happyT > 0, `jumpT ${fr.jumpT} happyT ${fr.happyT}`);
+  check('tap_fruit_confetti', d.particles.length > p0, `particles ${p0} -> ${d.particles.length}`);
+  check('tap_fruit_no_spawn', d.fruits.length === n0, `count ${d.fruits.length}`);
+  sim(d, 1.2);
+
+  // Tapping empty space adds a fruit.
+  touch(w, 30, 370);
+  sim(d, 0.1);
+  check('tap_empty_spawns', d.fruits.length === n0 + 1, `count ${n0} -> ${d.fruits.length}`);
+
+  // Mashing: never more than one new fruit per quarter second, and never too many.
+  const n1 = d.fruits.length;
+  for (let i = 0; i < 5; i++) touch(w, 30 + i, 370);
+  check('mash_rate_limited', d.fruits.length <= n1 + 1, `count ${n1} -> ${d.fruits.length}`);
+  for (let i = 0; i < 30; i++) { touch(w, 20, 20 + (i % 3) * 5); sim(d, 0.3); }
+  check('crowd_capped', d.fruits.filter((q) => !q.leaving).length <= d.MAX_FRUITS, `count ${d.fruits.length}`);
+
+  // Everyone stays on screen.
+  sim(d, 3);
+  const inside = (q) => q.x > 0 && q.x < 844 && q.y > 0 && q.y < 390;
+  check('fruits_on_screen_landscape', d.fruits.every(inside), JSON.stringify(d.fruits.map((q) => [q.x | 0, q.y | 0])));
+
+  // After a while a new set of dancers takes over.
+  const ids = d.fruits.map((q) => q.id).join();
+  sim(d, d.SCENE_SECONDS + 3);
+  const ids2 = d.fruits.map((q) => q.id).join();
+  check('scene_changes', ids !== ids2 && d.fruits.length >= 3 && d.fruits.length <= 4, `${ids} -> ${ids2}`);
+
+  // Every fruit type draws without errors.
+  for (const kind of d.FRUIT_NAMES) d.spawn(kind, 100, 100);
+  sim(d, 2);
+  check('all_fruits_draw', true);
+
+  // Phone held upright: still fits.
+  f.style.width = '390px'; f.style.height = '844px';
+  w.dispatchEvent(new w.Event('resize'));
+  sim(d, 3);
+  const inside2 = (q) => q.x > 0 && q.x < 390 && q.y > 0 && q.y < 844;
+  check('fruits_on_screen_portrait', d.fruits.every(inside2), JSON.stringify(d.fruits.map((q) => [q.x | 0, q.y | 0])));
+
+  // Home-screen web app bits.
+  const doc = w.document;
+  const man = doc.querySelector('link[rel=manifest]');
+  const manifest = man && await (await fetch(new URL(man.getAttribute('href'), w.location.href))).json();
+  check('manifest', manifest && manifest.display === 'standalone' && manifest.icons?.length >= 2, JSON.stringify(manifest));
+  const icon = doc.querySelector('link[rel=apple-touch-icon]');
+  const iconRes = icon && await fetch(new URL(icon.getAttribute('href'), w.location.href));
+  check('apple_touch_icon', iconRes?.ok && iconRes.headers.get('content-type') === 'image/png', iconRes?.status);
+  check('ios_standalone_meta', !!doc.querySelector('meta[name=apple-mobile-web-app-capable][content=yes]'));
+} catch (err) {
+  failures++;
+  log('FAIL', 'uncaught', String(err && err.stack || err).replace(/\n/g, ' | '));
+}
+log('DONE', failures ? `${failures} failure(s)` : 'all passed');
+</script>
+</body></html>

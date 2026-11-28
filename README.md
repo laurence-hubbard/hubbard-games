@@ -2,6 +2,30 @@
 
 Browser games, built from scratch.
 
+## Fruit Disco
+
+A tap-anywhere toy for toddlers: cartoon fruit with faces dance to a happy,
+code-generated tune. No words, no menus, nothing to lose.
+
+- First tap starts the music.
+- Tap a fruit: it jumps, spins and bursts into confetti, with a note that always fits the song.
+- Tap empty space: a new fruit pops in (up to six). Drag a finger for a sparkle trail.
+- Every 30 seconds a new group of dancers drops in.
+
+Runs as a home-screen web app on iPhone (Share → Add to Home Screen) and
+blocks zoom, scrolling and long-press menus. For a toddler, also turn on iOS
+**Guided Access** (Settings → Accessibility) so they can't leave the app.
+
+```sh
+cd fruit-disco
+python3 -m http.server --bind 127.0.0.1 8140     # then open http://127.0.0.1:8140
+bash tests/run_browser_tests.sh                   # tests, in headless Chromium
+```
+
+Dev: `?demo` skips the start tap; `window.disco` exposes the state.
+Code: `src/main.js` (dancing, taps, drawing), `src/fruits.js` (the characters),
+`src/music.js` (the music and tap sounds), `icons/icon.html` (draws the app icon).
+
 ## Iron Precinct
 
 Neo Harbor, 2097. Rogue signal jammers have cut the district off. Pilot a
