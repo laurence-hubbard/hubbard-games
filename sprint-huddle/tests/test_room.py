@@ -159,12 +159,50 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(self.round_view("tok-ann", a)["status"], "closed")
         self.assertEqual(self.room.view(self.ann["id"])["live"], b)
 
-    def test_draft_then_launch(self):
-        r = self.act("tok-admin", type="round_create", round={"type": "fist", "title": "Later"}, launch=False)
-        self.assertEqual(self.round_view("tok-admin", r["id"])["status"], "draft")
-        self.assertNotIn(r["id"], [x["id"] for x in self.room.view(self.ann["id"])["rounds"]])  # agenda stays private
-        self.act("tok-admin", type="round_launch", id=r["id"])
-        self.assertEqual(self.round_view("tok-ann", r["id"])["status"], "open")
+    def agenda(self, token="tok-admin"):
+        return self.room.view(self.room.tokens[token]).get("agenda")
+
+    def test_agenda_item_stays_after_launch_and_can_rerun(self):
+        a = self.act("tok-admin", type="round_create", round={"type": "fist", "title": "Later"}, launch=False)
+        self.assertIsNone(self.agenda("tok-ann"))  # agenda stays private to the admin
+        self.assertEqual([x["title"] for x in self.agenda()], ["Later"])
+        r1 = self.act("tok-admin", type="agenda_launch", id=a["id"])
+        self.assertEqual(self.round_view("tok-ann", r1["id"])["status"], "open")
+        self.act("tok-ann", type="vote", roundId=r1["id"], value=2)
+        self.act("tok-admin", type="round_close", id=r1["id"])
+        self.assertEqual(self.agenda()[0]["runs"], 1)
+        r2 = self.act("tok-admin", type="agenda_launch", id=a["id"])
+        second = self.round_view("tok-ann", r2["id"])
+        self.assertEqual((second["status"], second["run"], second["mine"]), ("open", 2, None))  # a fresh vote
+        self.assertEqual(self.round_view("tok-ann", r1["id"])["votes"][0]["value"], 2)  # first results kept
+        self.assertEqual(self.agenda()[0]["runs"], 2)
+
+    def test_revote_a_finished_round(self):
+        rid = self.launch(type="choice", options=["A", "B"])
+        self.act("tok-ann", type="vote", roundId=rid, value=0)
+        self.act("tok-admin", type="round_close", id=rid)
+        new = self.act("tok-admin", type="round_revote", id=rid)["id"]
+        fresh = self.round_view("tok-ann", new)
+        self.assertEqual((fresh["title"], fresh["options"], fresh["run"], fresh["status"]), ("Question?", ["A", "B"], 2, "open"))
+
+    def test_agenda_reorder_and_delete(self):
+        ids = [self.act("tok-admin", type="round_create", round={"type": "fist", "title": t})["id"] for t in "ABC"]
+        self.act("tok-admin", type="agenda_move", id=ids[2], by=-2)
+        self.assertEqual([x["title"] for x in self.agenda()], ["C", "A", "B"])
+        self.act("tok-admin", type="agenda_delete", id=ids[0])
+        self.assertEqual([x["title"] for x in self.agenda()], ["C", "B"])
+
+    def test_old_draft_rounds_move_to_the_agenda(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "state.json")
+            with open(path, "w") as f:
+                json.dump({"users": {}, "tokens": {}, "rounds": [
+                    {"id": "r1", "type": "fist", "title": "Old draft", "timer": 0, "hidden": True, "status": "draft",
+                     "votes": {}, "endsAt": None, "createdAt": 1, "closedAt": None}]}, f)
+            room = Room(path=path, clock=self.clock)
+            room.join("t1", "Laurence")
+            v = room.view(room.tokens["t1"])
+            self.assertEqual(([a["title"] for a in v["agenda"]], v["rounds"]), (["Old draft"], []))
 
     def test_bad_round_specs(self):
         for spec in [

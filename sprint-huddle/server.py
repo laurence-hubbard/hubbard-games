@@ -64,6 +64,14 @@ def new_id():
     return secrets.token_hex(4)
 
 
+RUNTIME_KEYS = {"id", "series", "run", "status", "votes", "endsAt", "createdAt", "closedAt", "cardId"}
+
+
+def spec_of(r):
+    """The reusable part of a vote (question, options, timer...), without its votes and status."""
+    return {k: v for k, v in r.items() if k not in RUNTIME_KEYS}
+
+
 class Room:
     """All shared state. Thread-safe: every public method takes the lock."""
 
@@ -76,6 +84,7 @@ class Room:
         self.tokens = {}  # token -> user id
         self.admin_code = f"{random.randint(0, 9999):04d}"
         self.rounds = []
+        self.agenda = []  # reusable vote specs the admin prepared: {id, spec}
         self.live = None
         self.cards = []
         self.board_locked = False
@@ -102,13 +111,18 @@ class Room:
         self.live = d.get("live")
         self.cards = d.get("cards", [])
         self.board_locked = d.get("board_locked", False)
+        self.agenda = d.get("agenda", [])
+        # Older saves kept prepared votes as "draft" rounds: move them to the agenda.
+        for r in [r for r in self.rounds if r.get("status") == "draft"]:
+            self.rounds.remove(r)
+            self.agenda.append({"id": r["id"], "spec": spec_of(r)})
 
     def save(self):
         if not self.path:
             return
         with self.lock:
             self.dirty = False
-            d = {k: getattr(self, k) for k in ("title", "users", "tokens", "admin_code", "rounds", "live", "cards", "board_locked")}
+            d = {k: getattr(self, k) for k in ("title", "users", "tokens", "admin_code", "rounds", "agenda", "live", "cards", "board_locked")}
             tmp = self.path + ".tmp"
             os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
             with open(tmp, "w") as f:
@@ -175,12 +189,52 @@ class Room:
         need(c is not None, "No such card")
         return c
 
-    def do_round_create(self, user, msg):
-        r = self.validate_spec(msg.get("round"))
-        r.update(id=new_id(), status="draft", votes={}, endsAt=None, createdAt=self.clock(), closedAt=None)
+    def new_round(self, spec, series=None, **extra):
+        """A fresh vote from a spec. Re-votes share a series; run counts 1, 2, 3..."""
+        rid = new_id()
+        series = series or rid
+        r = {**spec, "id": rid, "series": series, "run": 1 + sum(1 for x in self.rounds if x.get("series") == series),
+             "status": "ready", "votes": {}, "endsAt": None, "createdAt": self.clock(), "closedAt": None, **extra}
         self.rounds.append(r)
+        return r
+
+    def do_round_create(self, user, msg):
+        spec = self.validate_spec(msg.get("round"))
         if msg.get("launch"):
+            r = self.new_round(spec)
             self.launch(r)
+            return {"id": r["id"]}
+        need(len(self.agenda) < 100, "The agenda is full")
+        item = {"id": new_id(), "spec": spec}
+        self.agenda.append(item)
+        return {"id": item["id"]}
+
+    def find_agenda(self, aid):
+        a = next((a for a in self.agenda if a["id"] == aid), None)
+        need(a is not None, "No such agenda item")
+        return a
+
+    def do_agenda_launch(self, user, msg):
+        a = self.find_agenda(msg.get("id"))
+        r = self.new_round(a["spec"], series=a["id"])
+        self.launch(r)
+        return {"id": r["id"]}
+
+    def do_agenda_delete(self, user, msg):
+        self.agenda.remove(self.find_agenda(msg.get("id")))
+
+    def do_agenda_move(self, user, msg):
+        a = self.find_agenda(msg.get("id"))
+        by = msg.get("by")
+        need(is_int(by), "bad move")
+        i = self.agenda.index(a)
+        self.agenda.remove(a)
+        self.agenda.insert(max(0, min(len(self.agenda), i + by)), a)
+
+    def do_round_revote(self, user, msg):
+        old = self.find_round(msg.get("id"))
+        r = self.new_round(spec_of(old), series=old.get("series") or old["id"])
+        self.launch(r)
         return {"id": r["id"]}
 
     def validate_spec(self, s):
@@ -230,9 +284,6 @@ class Room:
         r["endsAt"] = None
         r["closedAt"] = self.clock()
         self.emit("reveal", {"id": r["id"]})
-
-    def do_round_launch(self, user, msg):
-        self.launch(self.find_round(msg.get("id")))
 
     def do_round_close(self, user, msg):
         r = self.find_round(msg.get("id"))
@@ -332,9 +383,7 @@ class Room:
 
     def do_card_spotlight(self, user, msg):
         c = self.find_card(msg.get("cardId"))
-        r = self.validate_spec({"type": "agree", "title": c["text"], "timer": msg.get("timer", 0)})
-        r.update(id=new_id(), status="draft", votes={}, endsAt=None, createdAt=self.clock(), closedAt=None, cardId=c["id"])
-        self.rounds.append(r)
+        r = self.new_round(self.validate_spec({"type": "agree", "title": c["text"], "timer": msg.get("timer", 0)}), cardId=c["id"])
         self.launch(r)
         return {"id": r["id"]}
 
@@ -386,8 +435,6 @@ class Room:
             name = lambda i: self.users[i]["name"] if i in self.users else "?"  # noqa: E731
             rounds = []
             for r in self.rounds:
-                if r["status"] == "draft" and not me["admin"]:
-                    continue
                 visible = r["status"] == "closed" or (r["status"] == "open" and not r["hidden"])
                 out = {k: v for k, v in r.items() if k != "votes"}
                 out["voters"] = list(r["votes"].keys())
@@ -410,6 +457,12 @@ class Room:
                  "rounds": rounds, "live": self.live, "cards": cards, "boardLocked": self.board_locked, "poker": POKER}
             if me["admin"]:
                 v["adminCode"] = self.admin_code
+                v["agenda"] = []
+                for a in self.agenda:
+                    runs = [r for r in self.rounds if r.get("series") == a["id"]]
+                    v["agenda"].append({**{k: a["spec"][k] for k in ("type", "title", "timer")}, "id": a["id"], "runs": len(runs),
+                                        "lastRun": runs[-1]["id"] if runs else None,
+                                        "liveNow": any(r["id"] == self.live and r["status"] == "open" for r in runs)})
             return v
 
     # ------------------------------------------------------------ live updates

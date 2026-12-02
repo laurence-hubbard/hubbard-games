@@ -247,3 +247,9 @@ table.matrix th { font-size: 12px; color: var(--muted); text-transform: uppercas
   header { flex-wrap: wrap; }
   .bar-row { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* agenda re-votes */
+.badge.revote { background: #fff0f6; color: #d6336c; vertical-align: middle; font-size: 13px; }
+.pill.live { background: var(--bad); animation: pulse 0.8s ease-in-out infinite alternate; }
+.draft.ran { background: #fbfaff; }
+.icon-btn:disabled { opacity: 0.25; cursor: default; }

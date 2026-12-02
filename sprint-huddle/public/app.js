@@ -244,7 +244,7 @@ for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('c
 
 function renderLive() {
   const r = liveRound();
-  const key = r ? `${r.id}:${r.status}:${S.me.admin}` : `none:${S.me.admin}:${S.rounds.map((x) => x.id + x.status).join()}`;
+  const key = r ? `${r.id}:${r.status}:${S.me.admin}:${unrun().length}` : `none:${S.me.admin}:${S.rounds.map((x) => x.id + x.status).join()}:${JSON.stringify(S.agenda || [])}`;
   const el = $('tab-live');
   if (key !== liveKey) {
     liveKey = key;
@@ -273,13 +273,14 @@ function liveSkeleton(r) {
        <button class="btn" data-do="extend" data-id="${r.id}" data-s="60">+1 min</button>
        <button class="btn" data-do="nudge">👋 Nudge</button>`
     : `<button class="btn" data-do="reopen" data-id="${r.id}">↻ Reopen</button>
-       ${S.rounds.some((x) => x.status === 'draft') ? '<button class="btn primary" data-do="next">▶ Next on agenda</button>' : ''}
+       ${unrun().length ? `<button class="btn primary" data-do="next">▶ Next on agenda: ${h(unrun()[0].title.slice(0, 40))}</button>` : ''}
+       <button class="btn" data-do="revote" data-id="${r.id}">🔁 Re-vote</button>
        <button class="btn" data-do="unfocus">Clear the stage</button>`) : '';
   return `<div class="stage ${r.status}">
     <div class="stage-head">
       <div>
         <span class="badge">${info.icon} ${info.label}</span>
-        <h1>${h(r.title)}</h1>
+        <h1>${h(r.title)}${runTag(r)}</h1>
         <p class="hint">${r.status === 'open' ? info.help + (r.type === 'dots' ? ` You have ${r.dots} dot${r.dots === 1 ? '' : 's'}.` : '') : 'Here is what the team said.'}</p>
       </div>
       ${r.status === 'open' && r.endsAt ? timerHTML(r) : ''}
@@ -292,11 +293,11 @@ function liveSkeleton(r) {
 }
 
 function idleHTML() {
-  const drafts = S.rounds.filter((r) => r.status === 'draft');
+  const drafts = S.agenda || [];
   const last = [...S.rounds].reverse().find((r) => r.status === 'closed');
   if (S.me.admin) {
     return `<div class="idle"><div class="idle-emoji">🎬</div><h1>Ready when you are</h1>
-      ${drafts.length ? `<p>Launch the next item on your agenda:</p><div class="draft-list">${drafts.map(draftRow).join('')}</div>`
+      ${drafts.length ? `<p>Launch something from your agenda:</p><div class="draft-list">${drafts.map(draftRow).join('')}</div>`
         : '<p>Nothing on the agenda yet. Quick start:</p>'}
       <div class="templates big">${TEMPLATES.map((t, i) => `<button class="chip" data-do="template-launch" data-i="${i}">${t.name}</button>`).join('')}</div>
       <p class="hint">Quick start launches a template straight away. To change the wording first, use the 🛠️ Agenda tab.</p></div>`;
@@ -306,11 +307,18 @@ function idleHTML() {
     ${last ? `<div class="last"><p class="hint">Last result: <b>${h(last.title)}</b></p><div class="results">${resultsHTML(last)}</div></div>` : ''}</div>`;
 }
 
-function draftRow(r) {
-  return `<div class="draft"><span class="badge">${TYPE_INFO[r.type].icon}</span><span class="grow">${h(r.title)}</span>
-    <span class="hint">${r.timer ? fmtTime(r.timer) : 'no timer'}</span>
-    <button class="btn small primary" data-do="launch" data-id="${r.id}">🚀 Launch</button>
-    <button class="btn small" data-do="delete" data-id="${r.id}" title="Delete">🗑</button></div>`;
+const unrun = () => (S.agenda || []).filter((a) => !a.runs);
+const runTag = (r) => (r.run > 1 ? ` <span class="badge revote">🔁 Re-vote #${r.run}</span>` : '');
+
+/** An agenda item: stays on the agenda after launching so it can be re-voted later. */
+function draftRow(a, i, all) {
+  const status = a.liveNow ? '<span class="pill live">● live</span>' : a.runs ? `<span class="hint">run ${a.runs}×</span>` : '<span class="hint">not run yet</span>';
+  return `<div class="draft ${a.runs ? 'ran' : ''}"><span class="badge">${TYPE_INFO[a.type].icon}</span><span class="grow">${h(a.title)}</span>
+    ${status}<span class="hint">${a.timer ? fmtTime(a.timer) : 'no timer'}</span>
+    <button class="btn small primary" data-do="alaunch" data-id="${a.id}">${a.runs ? '🔁 Re-vote' : '🚀 Launch'}</button>
+    ${all ? `<button class="icon-btn" data-do="amove" data-id="${a.id}" data-by="-1" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
+    <button class="icon-btn" data-do="amove" data-id="${a.id}" data-by="1" title="Move down" ${i === all.length - 1 ? 'disabled' : ''}>↓</button>` : ''}
+    <button class="icon-btn" data-do="adelete" data-id="${a.id}" title="Remove from agenda">🗑</button></div>`;
 }
 
 function hiddenHTML(r) {
@@ -333,10 +341,13 @@ function bindAdminButtons(root) {
         case 'close': return act('round_close', { id });
         case 'extend': return act('round_extend', { id, seconds: Number(b.dataset.s) });
         case 'reopen': return act('round_reopen', { id });
-        case 'launch': return act('round_launch', { id });
+        case 'alaunch': return act('agenda_launch', { id });
+        case 'adelete': return act('agenda_delete', { id });
+        case 'amove': return act('agenda_move', { id, by: Number(b.dataset.by) });
+        case 'revote': return act('round_revote', { id });
         case 'delete': return act('round_delete', { id });
         case 'unfocus': return act('round_unfocus');
-        case 'next': { const d = S.rounds.find((x) => x.status === 'draft'); return d && act('round_launch', { id: d.id }); }
+        case 'next': { const d = unrun()[0]; return d && act('agenda_launch', { id: d.id }); }
         case 'nudge': { const res = await act('nudge'); if (res) toast(res.nudged ? `👋 Nudged ${res.nudged} ${res.nudged === 1 ? 'person' : 'people'}` : 'Everyone has voted 🎉'); return; }
         case 'template-launch': { const t = TEMPLATES[b.dataset.i]; return act('round_create', { round: specFromTemplate(t), launch: true }); }
       }
@@ -538,8 +549,8 @@ function renderResults() {
   $('results').innerHTML = closed.length ? closed.map((r) => `
     <div class="panel result-card">
       <div class="result-head"><span class="badge">${TYPE_INFO[r.type].icon} ${TYPE_INFO[r.type].label}</span>
-        <h2>${h(r.title)}</h2><span class="hint">${new Date(r.closedAt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-        ${S.me.admin ? `<span class="grow"></span><button class="btn small" data-do="reopen" data-id="${r.id}">↻ Reopen</button><button class="btn small" data-do="delete" data-id="${r.id}">🗑</button>` : ''}</div>
+        <h2>${h(r.title)}${runTag(r)}</h2><span class="hint">${new Date(r.closedAt * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        ${S.me.admin ? `<span class="grow"></span><button class="btn small" data-do="revote" data-id="${r.id}" title="Start a fresh vote on the same question">🔁 Re-vote</button><button class="btn small" data-do="reopen" data-id="${r.id}" title="Reopen this vote, keeping its votes">↻ Reopen</button><button class="btn small" data-do="delete" data-id="${r.id}">🗑</button>` : ''}</div>
       <div class="results">${resultsHTML(r)}</div></div>`).join('')
     : '<div class="idle"><div class="idle-emoji">📊</div><p>Finished votes will appear here.</p></div>';
   bindAdminButtons($('results'));
@@ -550,7 +561,7 @@ function renderResults() {
 function summaryMarkdown() {
   const lines = [`# ${S.title} (${new Date().toLocaleDateString()})`, ''];
   for (const r of S.rounds.filter((x) => x.status === 'closed')) {
-    lines.push(`## ${r.title}`, `_${TYPE_INFO[r.type].label} · ${r.votes.length} votes_`, '');
+    lines.push(`## ${r.title}${r.run > 1 ? ` (re-vote #${r.run})` : ''}`, `_${TYPE_INFO[r.type].label} · ${r.votes.length} votes_`, '');
     const vs = r.votes;
     if (!vs.length) { lines.push('No votes.', ''); continue; }
     if (r.type === 'choice') r.options.forEach((o, i) => lines.push(`- ${o}: ${vs.filter((v) => v.value === i).length}`));
@@ -710,7 +721,7 @@ $('create').addEventListener('submit', async (e) => {
 });
 
 function renderAgenda() {
-  const drafts = S.rounds.filter((r) => r.status === 'draft');
+  const drafts = S.agenda || [];
   $('drafts').innerHTML = drafts.length ? drafts.map(draftRow).join('') : '<p class="hint">Empty. Add votes with "＋ Add to agenda".</p>';
   bindAdminButtons($('drafts'));
   if (document.activeElement !== $('room-title-input')) $('room-title-input').value = S.title;
