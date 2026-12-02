@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sprint Huddle</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗳️</text></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Sign in -->
+  <section id="join" class="hidden">
+    <div class="join-card">
+      <div class="logo big">🗳️ Sprint Huddle</div>
+      <p class="tagline">Vote, plan and retro together, live.</p>
+      <form id="join-form" autocomplete="off">
+        <label for="join-name">Your name</label>
+        <input id="join-name" maxlength="24" placeholder="e.g. Priya" required />
+        <div id="join-code-row" class="hidden">
+          <label for="join-code">Admin code</label>
+          <input id="join-code" inputmode="numeric" maxlength="4" placeholder="4 digits" />
+        </div>
+        <button class="btn primary big" type="submit">Join the huddle →</button>
+        <p id="join-error" class="error"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- The app -->
+  <section id="app" class="hidden">
+    <header>
+      <div class="logo">🗳️ <span id="room-title">Sprint planning</span></div>
+      <div id="people" class="people"></div>
+      <div class="me">
+        <button id="mute" class="icon-btn" title="Sound on/off">🔊</button>
+        <span id="me-chip"></span>
+        <button id="sign-out" class="icon-btn" title="Sign out">⎋</button>
+      </div>
+    </header>
+    <nav id="tabs">
+      <button data-tab="live" class="active">🗳️ Live vote</button>
+      <button data-tab="board">🧠 Retro board</button>
+      <button data-tab="results">📊 Results</button>
+      <button data-tab="agenda" class="admin-only">🛠️ Agenda</button>
+    </nav>
+    <div id="offline" class="banner hidden">Reconnecting…</div>
+
+    <main>
+      <div id="tab-live" class="tab"></div>
+      <div id="tab-board" class="tab hidden">
+        <div class="board-bar">
+          <span id="board-hint">Add what's on your mind. Everyone can agree 👍 or disagree 👎.</span>
+          <label class="check"><input type="checkbox" id="board-sort" checked /> Sort by agreement</label>
+          <span class="admin-only">
+            <button id="board-lock" class="btn small">🔒 Lock board</button>
+            <button id="board-clear" class="btn small danger">Clear board</button>
+          </span>
+        </div>
+        <div id="board" class="board"></div>
+      </div>
+      <div id="tab-results" class="tab hidden">
+        <div class="board-bar">
+          <span>Every finished vote, newest first.</span>
+          <button id="copy-summary" class="btn small">📋 Copy summary (Markdown)</button>
+        </div>
+        <div id="results"></div>
+      </div>
+      <div id="tab-agenda" class="tab hidden">
+        <div class="agenda">
+          <form id="create" class="panel" autocomplete="off">
+            <h2>New vote</h2>
+            <div class="templates" id="templates"></div>
+            <div class="types" id="types"></div>
+            <label>Question <input id="c-title" maxlength="200" required placeholder="What are we deciding?" /></label>
+            <label class="opt-options">Options <span class="hint">(one per line)</span>
+              <textarea id="c-options" rows="5"></textarea></label>
+            <label class="opt-columns">Columns <span class="hint">(one per line)</span>
+              <textarea id="c-columns" rows="3">Continue
+Pause
+Stop</textarea></label>
+            <label class="opt-dots">Dots per person <input id="c-dots" type="number" min="1" max="20" value="3" /></label>
+            <div class="opt-scale row">
+              <label>From <input id="c-min" type="number" value="0" /></label>
+              <label>To <input id="c-max" type="number" value="100" /></label>
+              <label>Step <input id="c-step" type="number" value="5" min="1" /></label>
+              <label>Unit <input id="c-unit" value="%" maxlength="12" /></label>
+            </div>
+            <div class="row">
+              <label>Timer
+                <select id="c-timer">
+                  <option value="0">No timer</option><option value="30">30 seconds</option><option value="60" selected>1 minute</option>
+                  <option value="90">90 seconds</option><option value="120">2 minutes</option><option value="180">3 minutes</option>
+                  <option value="300">5 minutes</option><option value="600">10 minutes</option>
+                </select></label>
+              <label class="check opt-hidden"><input type="checkbox" id="c-hidden" checked /> Hide votes until the end <span class="hint">(no anchoring)</span></label>
+            </div>
+            <div class="row">
+              <button class="btn primary" type="submit" data-launch="1">🚀 Launch now</button>
+              <button class="btn" type="submit" data-launch="0">＋ Add to agenda</button>
+            </div>
+            <p id="create-error" class="error"></p>
+          </form>
+          <div class="panel">
+            <h2>Agenda</h2>
+            <p class="hint">Queue votes up before the meeting, then launch them one by one.</p>
+            <div id="drafts"></div>
+            <h2 class="mt">Room</h2>
+            <label>Meeting title <input id="room-title-input" maxlength="80" /></label>
+            <p class="hint">Admin code: <b id="admin-code"></b>. You'll need it to sign in as Laurence on another device.</p>
+            <button id="reset-all" class="btn small danger">Delete all votes and cards</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <div id="reactions" class="reaction-bar"></div>
+  </section>
+
+  <div id="floaters"></div>
+  <div id="toast" class="toast hidden"></div>
+  <canvas id="confetti"></canvas>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
