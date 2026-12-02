@@ -62,7 +62,9 @@ async function api(path, body) {
 /** An action; errors become a toast (returns null). */
 async function act(type, extra = {}) {
   try {
-    return await api('/api/action', { type, ...extra });
+    const res = await api('/api/action', { type, ...extra });
+    pollNow = true; // poll mode: show the result of my own action immediately
+    return res;
   } catch (e) {
     if (e.code === 'signed_out') showJoin();
     else if (e.code !== 'slow_down') toast(e.message, 'error');
@@ -115,9 +117,14 @@ async function poll() {
     } catch {
       $('offline').classList.remove('hidden');
     }
-    await sleep(1000);
+    // Every 2s while the tab is visible; a background tab checks only every 15s (saves requests on metered tunnels).
+    const until = Date.now() + (document.hidden ? 15000 : 2000);
+    while (Date.now() < until && !(pollNow && !document.hidden)) await sleep(200);
+    pollNow = false;
   }
 }
+let pollNow = false;
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNow = true; }); // catch up as soon as the tab is back
 
 function handleEvent(chunk) {
   let ev = 'message', data = '';
