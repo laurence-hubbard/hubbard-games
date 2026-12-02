@@ -211,6 +211,26 @@ class RoomTest(unittest.TestCase):
         live = self.round_view("tok-bob", r["id"])
         self.assertEqual((live["type"], live["title"], live["status"]), ("agree", "Standups were short", "open"))
 
+    # ------------------------------------------------------------ polling fallback
+
+    def test_poll_returns_state_and_new_events(self):
+        uid = self.ann["id"]
+        first = self.room.poll(uid, -1)
+        self.assertEqual(first["state"]["me"]["name"], "Ann")
+        self.assertEqual(first["events"], [])
+        self.act("tok-bob", type="react", emoji="🎉")
+        second = self.room.poll(uid, first["seq"])
+        self.assertEqual([e["event"] for e in second["events"]], ["react"])
+        self.assertEqual(self.room.poll(uid, second["seq"])["events"], [])
+
+    def test_polling_counts_as_online_until_it_stops(self):
+        self.room.poll(self.ann["id"], -1)
+        online = lambda: {p["name"]: p["online"] for p in self.room.view(self.bob["id"])["people"]}  # noqa: E731
+        self.assertTrue(online()["Ann"])
+        self.clock.t += 10
+        self.room.tick()
+        self.assertFalse(online()["Ann"])
+
     # ------------------------------------------------------------ persistence & privacy
 
     def test_save_and_load(self):

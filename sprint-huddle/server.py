@@ -82,6 +82,9 @@ class Room:
         self.online = {}  # user id -> open event streams
         self.listeners = set()
         self.react_times = {}
+        self.polled = {}  # user id -> last poll time (people whose network can't hold a stream open)
+        self.recent = []  # last events, for pollers: {seq, event, data}
+        self.seq = 0
         self.dirty = False
         if path and os.path.exists(path):
             self.load()
@@ -128,7 +131,7 @@ class Room:
                 need(str(code).strip() == self.admin_code, "That admin code isn't right.", "need_code")
                 self.tokens[token] = same["id"]
             elif same:
-                need(not self.online.get(same["id"]), f"Someone called {same['name']} is already here. Try another name.", "name_taken")
+                need(not self.is_online(same["id"]), f"Someone called {same['name']} is already here. Try another name.", "name_taken")
                 self.tokens[token] = same["id"]
             else:
                 uid = new_id()
@@ -299,7 +302,7 @@ class Room:
     def do_nudge(self, user, msg):
         r = next((x for x in self.rounds if x["id"] == self.live), None)
         need(r is not None and r["status"] == "open", "No open vote to nudge about")
-        targets = [uid for uid in self.users if self.online.get(uid) and uid not in r["votes"] and not self.users[uid]["admin"]]
+        targets = [uid for uid in self.users if self.is_online(uid) and uid not in r["votes"] and not self.users[uid]["admin"]]
         self.emit("nudge", {"targets": targets})
         return {"nudged": len(targets)}
 
@@ -344,12 +347,29 @@ class Room:
     def do_reset_all(self, user, msg):
         self.rounds, self.cards, self.live = [], [], None
 
+    def is_online(self, uid):
+        return bool(self.online.get(uid)) or self.clock() - self.polled.get(uid, -1e9) < 5
+
+    def poll(self, uid, since):
+        """Fallback for browsers behind proxies that hold back streamed responses."""
+        with self.lock:
+            was = self.is_online(uid)
+            self.polled[uid] = self.clock()
+            if not was:
+                self.changed()
+            events = [e for e in self.recent if e["seq"] > since] if since >= 0 else []
+            return {"state": self.view(uid), "events": events, "seq": self.seq}
+
     # ------------------------------------------------------------ timers
 
     def tick(self):
         """Close rounds whose timer ran out. Returns True if anything changed."""
         with self.lock:
             now, done = self.clock(), False
+            for uid, t in list(self.polled.items()):
+                if now - t >= 5:  # a poller went quiet
+                    del self.polled[uid]
+                    done = True
             for r in self.rounds:
                 if r["status"] == "open" and r["endsAt"] and now >= r["endsAt"]:
                     self.close(r)
@@ -384,7 +404,7 @@ class Room:
                     "disagree": [name(i) for i, v in c["votes"].items() if v < 0],
                     "myVote": c["votes"].get(uid, 0),
                 })
-            people = [{"id": u["id"], "name": u["name"], "admin": u["admin"], "color": u["color"], "online": bool(self.online.get(u["id"]))}
+            people = [{"id": u["id"], "name": u["name"], "admin": u["admin"], "color": u["color"], "online": self.is_online(u["id"])}
                       for u in self.users.values()]
             v = {"now": self.clock() * 1000, "title": self.title, "me": self.public_user(uid), "people": people,
                  "rounds": rounds, "live": self.live, "cards": cards, "boardLocked": self.board_locked, "poker": POKER}
@@ -400,6 +420,8 @@ class Room:
         self.dirty = True  # the ticker thread writes it to disk
 
     def emit(self, event, data):
+        self.seq += 1
+        self.recent = self.recent[-99:] + [{"seq": self.seq, "event": event, "data": data}]
         for q in list(self.listeners):
             q.put((event, data))
 
@@ -474,8 +496,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(url.query)
         if url.path == "/api/events":
-            return self.events(urllib.parse.parse_qs(url.query).get("token", [""])[0])
+            return self.events(qs.get("token", [""])[0])
+        if url.path == "/api/poll":
+            uid = self.room.tokens.get(qs.get("token", [""])[0])
+            if uid not in self.room.users:
+                return self.send_json(401, {"error": "signed out", "code": "signed_out"})
+            try:
+                since = int(qs.get("since", ["-1"])[0])
+            except ValueError:
+                since = -1
+            return self.send_json(200, self.room.poll(uid, since))
         if url.path.startswith("/api/"):
             return self.send_json(404, {"error": "not found"})
         if self.dev and url.path.startswith("/tests/"):

@@ -70,15 +70,21 @@ async function act(type, extra = {}) {
   }
 }
 
+let gotState = false;
+let pollMode = new URLSearchParams(location.search).has('poll'); // ?poll forces the fallback
+
+/** Live updates: a streamed event feed, or (if something on the network holds the stream back) polling every second. */
 async function stream() {
-  while (signedIn) {
+  while (signedIn && !pollMode) {
+    const abort = new AbortController();
+    gotState = false;
+    const watchdog = setTimeout(() => { if (!gotState) { pollMode = true; abort.abort(); } }, 4000);
     try {
-      const r = await fetch('/api/events?token=' + encodeURIComponent(token), { headers: NGROK, cache: 'no-store' });
-      if (r.status === 401) { if (!(await rejoin())) return; continue; }
+      const r = await fetch('/api/events?token=' + encodeURIComponent(token), { headers: NGROK, cache: 'no-store', signal: abort.signal });
+      if (r.status === 401) { clearTimeout(watchdog); if (!(await rejoin())) return; continue; }
       if (!r.ok || !r.body) throw new Error('stream failed');
       const reader = r.body.getReader(), dec = new TextDecoder();
       let buf = '';
-      $('offline').classList.add('hidden');
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -86,10 +92,30 @@ async function stream() {
         let i;
         while ((i = buf.indexOf('\n\n')) >= 0) { handleEvent(buf.slice(0, i)); buf = buf.slice(i + 2); }
       }
-    } catch { /* network blip: retry below */ }
+    } catch { /* network blip or watchdog: retry / fall back below */ }
+    clearTimeout(watchdog);
     if (!signedIn) return;
+    if (pollMode) break;
     $('offline').classList.remove('hidden');
     await sleep(1500);
+  }
+  if (signedIn && pollMode) poll();
+}
+
+async function poll() {
+  let since = -1;
+  while (signedIn) {
+    try {
+      const r = await fetch(`/api/poll?token=${encodeURIComponent(token)}&since=${since}`, { headers: NGROK, cache: 'no-store' });
+      if (r.status === 401) { if (!(await rejoin())) return; continue; }
+      const d = await r.json();
+      for (const e of d.events) dispatch(e.event, e.data);
+      since = d.seq;
+      onState(d.state);
+    } catch {
+      $('offline').classList.remove('hidden');
+    }
+    await sleep(1000);
   }
 }
 
@@ -100,7 +126,10 @@ function handleEvent(chunk) {
     else if (line.startsWith('data: ')) data += line.slice(6);
   }
   if (!data) return;
-  const d = JSON.parse(data);
+  dispatch(ev, JSON.parse(data));
+}
+
+function dispatch(ev, d) {
   if (ev === 'state') onState(d);
   else if (ev === 'react') floatReaction(d);
   else if (ev === 'nudge') onNudge(d);
@@ -124,7 +153,8 @@ async function join(name, code) {
   signedIn = true;
   $('join').classList.add('hidden');
   $('app').classList.remove('hidden');
-  stream();
+  if (!S) $('offline').classList.remove('hidden');
+  if (pollMode) poll(); else stream();
   return me;
 }
 
@@ -156,6 +186,8 @@ $('sign-out').addEventListener('click', () => {
 function liveRound() { return S && S.rounds.find((r) => r.id === S.live); }
 
 function onState(d) {
+  gotState = true;
+  $('offline').classList.add('hidden');
   const before = liveRound();
   clockOffset = d.now - Date.now();
   S = d;
